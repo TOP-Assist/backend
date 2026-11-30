@@ -3,24 +3,31 @@
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-import logging
-
 from fastapi import APIRouter, HTTPException
 
+from backend.analysis.errors import AnalysisBusyError
 from backend.validation.deps import ValidationServiceDep
 from backend.validation.schemas import TranslationValidation, ValidationRequest
 
-logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/validation", tags=["validation"])
 
 
-@router.post("")
+@router.post(
+    "",
+    summary="Validate a translation",
+    responses={
+        503: {"description": "Analysis workers are currently at capacity."}
+    },
+)
 async def post_validation(
     body: ValidationRequest,
     service: ValidationServiceDep,
 ) -> TranslationValidation:
+    """Evaluate the configured metrics and store the validation results."""
     try:
         return await service.run(body)
-    except Exception as e:  # TODO: Less generic
-        logger.warning(f"An error occurred: {e}")
-        raise HTTPException(status_code=404, detail="An error occured") from e
+    except AnalysisBusyError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Analysis is currently at capacity. Please retry.",
+        ) from exc

@@ -20,6 +20,8 @@ P = TypeVar("P", bound=ValidatorParametrization)
 
 
 class Validator(ABC, Generic[P]):  # noqa: UP046
+    """Evaluate a translation against one metric using its configured parameters."""
+
     _parametrization: P
 
     def __init__(self, parametrization: P):

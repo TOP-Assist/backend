@@ -27,9 +27,9 @@ class ValidationResult(BaseModel):
         description="The validation metric for which the score is reported",
     )
 
-    score: float = Field(
+    score: float | None = Field(
         ...,
-        description="The validation score for a specific translation & metric",
+        description="Metric score, or null when the metric does not apply.",
     )
 
     parameters: dict[str, Any] = Field(
@@ -47,5 +47,8 @@ class TranslationValidation(BaseModel):
     """Translation Validation Result for all metrics for one Translation"""
 
     results: dict[str, ValidationResult] = Field(default_factory=dict)
-    translation_id: str | None = None  # TODO: Is this stored?
+    translation_id: str | None = Field(
+        default=None,
+        description="Optional reference reserved for a persisted translation.",
+    )
     inserted_id: str | None = None

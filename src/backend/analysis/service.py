@@ -31,7 +31,6 @@ class AnalysisService:
         self._parser = parser
         self._analyzer = analyzer
 
-        # TODO: This will be migrated to MongoDB soon
         operators: list[tuple[str, str]] = (
             pl.read_csv(
                 "src/backend/analysis/resources/operators.csv", separator=";"

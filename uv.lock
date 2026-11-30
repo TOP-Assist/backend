@@ -787,8 +787,8 @@ wheels = [
 
 [[package]]
 name = "lang-limes"
-version = "0.1.4"
-source = { git = "https://codeberg.org/deepsight/LIMES.git?lfs=true#7800e2e40d66a60101062b0da9f57b63f75d9a33" }
+version = "1.0.0"
+source = { git = "https://codeberg.org/deepsight/LIMES.git?lfs=true#ffd1d6230dd65a3225067f56d2a84bbf7a6270a3" }
 dependencies = [
     { name = "marisa-trie" },
     { name = "numpy" },
