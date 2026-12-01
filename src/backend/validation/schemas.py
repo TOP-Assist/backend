@@ -47,8 +47,4 @@ class TranslationValidation(BaseModel):
     """Translation Validation Result for all metrics for one Translation"""
 
     results: dict[str, ValidationResult] = Field(default_factory=dict)
-    translation_id: str | None = Field(
-        default=None,
-        description="Optional reference reserved for a persisted translation.",
-    )
     inserted_id: str | None = None
