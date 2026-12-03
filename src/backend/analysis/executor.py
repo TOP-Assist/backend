@@ -16,7 +16,7 @@ from typing import Self
 from backend.analysis.errors import AnalysisBusyError
 from backend.analysis.schemas import (
     AnalysisResult,
-    BarrierDescription,
+    BarrierType,
     OperatorDescription,
     OperatorRequest,
     OperatorResult,
@@ -42,8 +42,8 @@ class AnalysisExecutor:
         increasing this comes with RAM cost. Also keep in mind that each fastAPI
         worker has its own pool, so the number of models loaded is "number of
         fastAPI workers x number of pool workers".
-    barrier_definitions: list[BarrierDescription]
-        A list of BarrierDescription objects for the types of barriers that the
+    barrier_definitions: list[BarrierType]
+        A list of BarrierType objects for the types of barriers that the
         analyzer behind the executor supports.
     max_outstanding : int = 2
         The number of pending analysis requests that are held before the worker
@@ -53,7 +53,7 @@ class AnalysisExecutor:
     def __init__(
         self,
         pool: ProcessPoolExecutor,
-        barrier_definitions: list[BarrierDescription],
+        barrier_definitions: list[BarrierType],
         operator_descriptions: list[OperatorDescription],
         *,
         max_outstanding: int = 2,
@@ -114,7 +114,7 @@ class AnalysisExecutor:
         # subprocess is still executing the analysis.
         return await asyncio.shield(future)
 
-    def get_barrier_definitions(self) -> list[BarrierDescription]:
+    def get_barrier_definitions(self) -> list[BarrierType]:
         """Return cached metadata without occupying an analysis worker."""
         return [
             definition.model_copy(deep=True)

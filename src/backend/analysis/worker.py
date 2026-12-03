@@ -12,7 +12,7 @@ from limes.parsers.lemmatizers.hanta.de import STTS_TO_HANTA_GERMAN
 
 from backend.analysis.schemas import (
     AnalysisResult,
-    BarrierDescription,
+    BarrierType,
     OperatorDescription,
     OperatorRequest,
     OperatorResult,
@@ -23,6 +23,25 @@ from backend.parlance.schemas import ParlanceWord
 _service: AnalysisService | None = None
 
 
+def build_service(model_name: str) -> AnalysisService:
+    """Create the analysis service for German texts."""
+    import spacy
+    from limes.analyzers.de import GermanAnalyzer
+    from limes.analyzers.de.barriers import GermanBarrier
+    from limes.parsers import SpacyParser
+
+    spacy.require_cpu()  # pyright: ignore[reportPrivateImportUsage]
+
+    return AnalysisService(
+        parser=SpacyParser(
+            model=model_name,
+            lemmatizer=HanTaLemmatizer.from_preset(STTS_TO_HANTA_GERMAN),
+        ),
+        analyzer=GermanAnalyzer(),
+        sentence_scoped_barriers={GermanBarrier.LONG_SENTENCE.value.title},
+    )
+
+
 def initialize_worker(model_name: str):
     """Initialization function for the analysis worker."""
     global _service
@@ -30,19 +49,7 @@ def initialize_worker(model_name: str):
 
     torch.set_num_threads(1)
 
-    import spacy
-    from limes.analyzers.de import GermanAnalyzer
-    from limes.parsers import SpacyParser
-
-    spacy.require_cpu()  # pyright: ignore[reportPrivateImportUsage]
-
-    _service = AnalysisService(
-        parser=SpacyParser(
-            model=model_name,
-            lemmatizer=HanTaLemmatizer.from_preset(STTS_TO_HANTA_GERMAN),
-        ),
-        analyzer=GermanAnalyzer(),
-    )
+    _service = build_service(model_name)
 
 
 def get_service() -> AnalysisService:
@@ -63,7 +70,7 @@ def analyze_text(
     )
 
 
-def get_barrier_definitions() -> list[BarrierDescription]:
+def get_barrier_definitions() -> list[BarrierType]:
     return get_service().get_barrier_definitions()
 
 

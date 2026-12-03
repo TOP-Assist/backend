@@ -12,7 +12,7 @@ from backend.analysis.errors import AnalysisBusyError
 from backend.analysis.schemas import (
     AnalysisRequest,
     AnalysisResult,
-    BarrierDescription,
+    BarrierType,
     OperatorDescription,
     OperatorRequest,
     OperatorResult,
@@ -47,7 +47,7 @@ async def post_analysis(
 @router.get("/barriers")
 def get_barrier_definitions(
     executor: AnalysisExecutorDep,
-) -> list[BarrierDescription]:
+) -> list[BarrierType]:
     return executor.get_barrier_definitions()
 
 
