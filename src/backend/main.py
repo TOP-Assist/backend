@@ -104,6 +104,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         )
         app.state.translation_service = TranslationService(
             client=translation_client,  # pyright: ignore[reportArgumentType]
+            barrier_types=executor.get_barrier_definitions(),
             prompt_variant=settings.llm_prompt_variant,
         )
 
