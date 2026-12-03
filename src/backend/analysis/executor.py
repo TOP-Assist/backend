@@ -9,6 +9,7 @@ executed.
 """
 
 import asyncio
+from asyncio import Future
 from concurrent.futures import ProcessPoolExecutor
 from typing import Self
 
@@ -31,7 +32,7 @@ from backend.parlance.schemas import ParlanceWord
 
 class AnalysisExecutor:
     """
-    Executor for handing off analysis jobs to available analysis workers..
+    Executor for handing off analysis jobs to available analysis workers.
 
     Parameters
     ----------
@@ -62,7 +63,9 @@ class AnalysisExecutor:
 
         self._pool = pool
         self._max_outstanding = max_outstanding
-        self._pending: set[asyncio.Future[AnalysisResult]] = set()
+        self._pending: set[Future[AnalysisResult] | Future[OperatorResult]] = (
+            set()
+        )
         self._barrier_definitions = tuple(
             definition.model_copy(deep=True)
             for definition in barrier_definitions
@@ -145,7 +148,7 @@ class AnalysisExecutor:
 
     def _on_done(
         self,
-        future: asyncio.Future[AnalysisResult],
+        future: Future[AnalysisResult] | Future[OperatorResult],
     ) -> None:
         self._pending.discard(future)
 
