@@ -31,15 +31,12 @@ dependencies = [
     "opentelemetry-instrumentation-pymongo>=0.66b1",
     "opentelemetry-exporter-otlp-proto-grpc>=1.45.1",
     "opentelemetry-instrumentation-logging>=0.66b1",
-    "polars>=2.1.0",
     "nltk>=3.10.4",
+    "operators",
 ]
 
 [dependency-groups]
-lint = [
-    "ruff>=0.17.5",
-    "pre-commit>=4.7.0",
-]
+lint = ["ruff>=0.17.5", "pre-commit>=4.7.0"]
 
 [project.scripts]
 backend = "backend:main"
@@ -63,12 +60,19 @@ bump = true
 
 [tool.uv]
 # Rebuild the project when the version changes, not only when files change.
-cache-keys = [{ file = "pyproject.toml" }, { git = { commit = true, tags = true } }]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { git = { commit = true, tags = true } },
+]
+
+[tool.uv.workspace]
+members = ["packages/*"]
 
 [tool.uv.sources]
+operators = { workspace = true }
 torch = [{ index = "pytorch-cpu" }]
 de-dep-news-trf = { url = "https://github.com/explosion/spacy-models/releases/download/de_dep_news_trf-3.8.0/de_dep_news_trf-3.8.0-py3-none-any.whl" }
-lang-limes = { git = "https://codeberg.org/deepsight/LIMES.git" , lfs = true}
+lang-limes = { git = "https://codeberg.org/deepsight/LIMES.git", lfs = true }
 
 [[tool.uv.index]]
 name = "pytorch-cpu"

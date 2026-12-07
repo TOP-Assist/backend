@@ -17,6 +17,7 @@ from openai import AsyncOpenAI
 from pymongo import AsyncMongoClient
 
 from backend.analysis.executor import AnalysisExecutor
+from backend.analysis.operators import load_operator_descriptions
 from backend.analysis.routes import router as analysis_router
 from backend.analysis.worker import initialize_worker
 from backend.config import Settings
@@ -72,11 +73,12 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         app.state.domains = await mongodb["parlance"].distinct("domain")
 
         # Register `analysis` components.
+        operators = load_operator_descriptions()
         pool = ProcessPoolExecutor(
             max_workers=settings.analysis_num_workers,
             mp_context=multiprocessing.get_context("spawn"),
             initializer=initialize_worker,
-            initargs=(settings.analysis_model,),
+            initargs=(settings.analysis_model, operators),
         )
         stack.push_async_callback(
             asyncio.to_thread,
@@ -84,7 +86,9 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
             wait=True,
             cancel_futures=True,
         )
-        executor = await AnalysisExecutor.create(pool, max_outstanding=2)
+        executor = await AnalysisExecutor.create(
+            pool, operators, max_outstanding=2
+        )
         _ = await executor.analyze("Das ist ein kurzer Beispielsatz.")
         app.state.analysis_executor = executor
 

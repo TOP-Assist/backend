@@ -20,6 +20,23 @@ Please note that the application will not launch without a properly provided `.e
 
 **Keep in mind** that - should you wish to experiment with other models for barrier analysis - you need to first install the relevant spaCy model for your environment.
 
+### Additional Data
+
+Additional data is shipped in separate packages, managed via [uv workspaces](https://docs.astral.sh/uv/concepts/projects/workspaces/).
+The goal is to separate ground-truth data from business logic; specifically ground-truth data that may require either localization or domain-specific edits for custom deployments.
+
+By default, all additional data gets installed into `backend`.
+You may customize your own deployment by either removing a given package from the installation (by uncommenting/removing it in `pyproject.toml` dependencies) or by manipulating the data of the ground-truth package.
+
+The following types of data are shipped as separate packages.
+
+#### Operators
+
+The operator definitions used for operator analysis (`POST /v1/analysis/operators`, `GET /v1/analysis/operators` and the operator validators behind `POST /v1/validation`).
+
+**If you choose to not load operators in your deployment:**
+The backend then logs a warning on startup, and all three endpoints above respond with `501 Not Implemented`.
+
 ### Running natively
 
 You may get started by running
