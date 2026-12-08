@@ -20,17 +20,20 @@ from backend.analysis.schemas import (
 
 router = APIRouter(prefix="/analysis", tags=["analysis"])
 
+OPERATORS_UNAVAILABLE_DETAIL = "No operators are installed on this server."
 OPERATORS_UNAVAILABLE_RESPONSE = {
-    501: {"description": "No operators are installed on this server."}
+    501: {"description": OPERATORS_UNAVAILABLE_DETAIL}
 }
-OPERATORS_UNAVAILABLE_DETAIL = "Operator analysis is not available."
+
+WORKER_POOL_AT_CAPACITY_DETAIL = "Analysis workers are currently at capacity."
+WORKER_POOL_AT_CAPACITY_RESPONSE = {
+    503: {"description": WORKER_POOL_AT_CAPACITY_DETAIL}
+}
 
 
 @router.post(
     "",
-    responses={
-        503: {"description": "Analysis workers are currently at capacity."}
-    },
+    responses=WORKER_POOL_AT_CAPACITY_RESPONSE,
 )
 async def post_analysis(
     executor: AnalysisExecutorDep,
@@ -45,7 +48,7 @@ async def post_analysis(
     except AnalysisBusyError as exc:
         raise HTTPException(
             status_code=503,
-            detail="Analysis is currently at capacity. Please retry.",
+            detail=WORKER_POOL_AT_CAPACITY_DETAIL,
         ) from exc
 
 
@@ -60,7 +63,7 @@ def get_barrier_definitions(
     "/operators",
     responses={
         **OPERATORS_UNAVAILABLE_RESPONSE,
-        503: {"description": "Analysis workers are currently at capacity."},
+        **WORKER_POOL_AT_CAPACITY_RESPONSE,
     },
 )
 async def get_operators(
@@ -76,7 +79,7 @@ async def get_operators(
     except AnalysisBusyError as exc:
         raise HTTPException(
             status_code=503,
-            detail="Analysis is currently at capacity. Please retry.",
+            detail=WORKER_POOL_AT_CAPACITY_DETAIL,
         ) from exc
 
 
