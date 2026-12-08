@@ -17,8 +17,8 @@ services:
             - LOG_LEVEL=DEBUG
             - OTEL_EXPORTER_OTLP_ENDPOINT=http://lgtm:4317
             - MONGODB_HOST=mongo
-            - MONGODB_USERNAME=${MONGO_USER:-root_user}
-            - MONGODB_PASSWORD=${MONGO_PASSWORD:-password}
+            - MONGODB_USERNAME=${MONGODB_USERNAME:-root_user}
+            - MONGODB_PASSWORD=${MONGODB_PASSWORD:-password}
             - MONGODB_DATABASE=top_assist
             - ANALYSIS_NUM_WORKERS=1
             # LLM access variables are in unversioned .env for security.
@@ -31,6 +31,7 @@ services:
         image: docker.io/mongo:9.0.2
         ports:
             - 127.0.0.1:27017:27017
+        env_file: .env
         environment:
             MONGO_INITDB_ROOT_USERNAME: ${MONGODB_USERNAME:-root_user}
             MONGO_INITDB_ROOT_PASSWORD: ${MONGODB_PASSWORD:-password}
