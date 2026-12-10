@@ -8,7 +8,7 @@
 from fastapi import APIRouter, HTTPException
 
 from backend.analysis.deps import AnalysisExecutorDep
-from backend.analysis.errors import AnalysisBusyError
+from backend.analysis.errors import AnalysisBusyError, OperatorsUnavailableError
 from backend.analysis.schemas import (
     AnalysisRequest,
     AnalysisResult,
@@ -20,12 +20,20 @@ from backend.analysis.schemas import (
 
 router = APIRouter(prefix="/analysis", tags=["analysis"])
 
+OPERATORS_UNAVAILABLE_DETAIL = "No operators are installed on this server."
+OPERATORS_UNAVAILABLE_RESPONSE = {
+    501: {"description": OPERATORS_UNAVAILABLE_DETAIL}
+}
+
+WORKER_POOL_AT_CAPACITY_DETAIL = "Analysis workers are currently at capacity."
+WORKER_POOL_AT_CAPACITY_RESPONSE = {
+    503: {"description": WORKER_POOL_AT_CAPACITY_DETAIL}
+}
+
 
 @router.post(
     "",
-    responses={
-        503: {"description": "Analysis workers are currently at capacity."}
-    },
+    responses=WORKER_POOL_AT_CAPACITY_RESPONSE,
 )
 async def post_analysis(
     executor: AnalysisExecutorDep,
@@ -40,7 +48,7 @@ async def post_analysis(
     except AnalysisBusyError as exc:
         raise HTTPException(
             status_code=503,
-            detail="Analysis is currently at capacity. Please retry.",
+            detail=WORKER_POOL_AT_CAPACITY_DETAIL,
         ) from exc
 
 
@@ -54,7 +62,8 @@ def get_barrier_definitions(
 @router.post(
     "/operators",
     responses={
-        503: {"description": "Analysis workers are currently at capacity."}
+        **OPERATORS_UNAVAILABLE_RESPONSE,
+        **WORKER_POOL_AT_CAPACITY_RESPONSE,
     },
 )
 async def get_operators(
@@ -62,15 +71,26 @@ async def get_operators(
 ) -> OperatorResult:
     try:
         return await executor.get_operators(body)
+    except OperatorsUnavailableError as exc:
+        raise HTTPException(
+            status_code=501,
+            detail=OPERATORS_UNAVAILABLE_DETAIL,
+        ) from exc
     except AnalysisBusyError as exc:
         raise HTTPException(
             status_code=503,
-            detail="Analysis is currently at capacity. Please retry.",
+            detail=WORKER_POOL_AT_CAPACITY_DETAIL,
         ) from exc
 
 
-@router.get("/operators")
+@router.get("/operators", responses=OPERATORS_UNAVAILABLE_RESPONSE)
 async def get_operator_definitions(
     executor: AnalysisExecutorDep,
 ) -> list[OperatorDescription]:
-    return executor.get_operator_descriptions()
+    try:
+        return executor.get_operator_descriptions()
+    except OperatorsUnavailableError as exc:
+        raise HTTPException(
+            status_code=501,
+            detail=OPERATORS_UNAVAILABLE_DETAIL,
+        ) from exc
