@@ -7,7 +7,6 @@
 
 from collections.abc import Collection, Iterable, Sequence
 
-import polars as pl
 from limes import Text
 from limes.analyzers.base import BaseAnalyzer
 from limes.models import Barrier
@@ -40,6 +39,8 @@ class AnalysisService:
     analyzer : BaseAnalyzer
         The analyzer used for barrier detection. The titles of its supported
         barriers serve as barrier type identifiers and must be unique.
+    operators : list[OperatorDescription]
+        The operators to find in texts.
     sentence_scoped_barriers : Collection[str]
         Titles of barrier types that concern a sentence as a whole rather than
         individual tokens (e.g. "long sentence").
@@ -51,6 +52,7 @@ class AnalysisService:
         self,
         parser: SpacyParser,
         analyzer: BaseAnalyzer,
+        operators: list[OperatorDescription],
         *,
         sentence_scoped_barriers: Collection[str] = (),
     ) -> None:
@@ -61,24 +63,9 @@ class AnalysisService:
             analyzer.supported_barriers
         )
 
-        operators: list[tuple[str, str]] = (
-            pl.read_csv(
-                "src/backend/analysis/resources/operators.csv", separator=";"
-            )
-            .select("Operator", "Definition")
-            .rows()
-        )
-
-        self.operators: list[OperatorDescription] = [
-            OperatorDescription(operator=operator, definition=definition)
-            for (operator, definition) in operators
-        ]
-
         self._operators_lemmatized = [
             token.lemma_.casefold()
-            for doc in self._parser._nlp.pipe(
-                op.operator for op in self.operators
-            )
+            for doc in self._parser._nlp.pipe(op.operator for op in operators)
             for token in doc
         ]
 
@@ -235,9 +222,6 @@ class AnalysisService:
             operators_lemmatized=lemmas,
             occurrences=occurrences,
         )
-
-    def get_operator_descriptions(self) -> list[OperatorDescription]:
-        return self.operators
 
 
 def _trailing_whitespace(token: TokenProtocol) -> str:

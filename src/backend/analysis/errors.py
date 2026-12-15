@@ -7,3 +7,10 @@
 
 
 class AnalysisBusyError(Exception): ...
+
+
+class OperatorsUnavailableError(Exception):
+    """
+    Raised when operator analysis is requested but no operators are loaded,
+    i.e. the `operators` package is not installed.
+    """

@@ -12,6 +12,7 @@ requested explicitly: `uv run --group test pytest -m integration`.
 
 import pytest
 
+from backend.analysis.operators import load_operator_descriptions
 from backend.analysis.service import AnalysisService
 from backend.analysis.worker import build_service
 
@@ -21,7 +22,7 @@ pytestmark = pytest.mark.integration
 @pytest.fixture(scope="module")
 def service() -> AnalysisService:
     try:
-        return build_service("de_dep_news_trf")
+        return build_service("de_dep_news_trf", load_operator_descriptions())
     except (OSError, ValueError) as exc:  # pragma: no cover
         pytest.skip(f"Production model unavailable: {exc}")
 

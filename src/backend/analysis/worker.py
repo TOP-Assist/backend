@@ -23,7 +23,10 @@ from backend.parlance.schemas import ParlanceWord
 _service: AnalysisService | None = None
 
 
-def build_service(model_name: str) -> AnalysisService:
+def build_service(
+    model_name: str,
+    operators: list[OperatorDescription],
+) -> AnalysisService:
     """Create the analysis service for German texts."""
     import spacy
     from limes.analyzers.de import GermanAnalyzer
@@ -38,18 +41,22 @@ def build_service(model_name: str) -> AnalysisService:
             lemmatizer=HanTaLemmatizer.from_preset(STTS_TO_HANTA_GERMAN),
         ),
         analyzer=GermanAnalyzer(),
+        operators=operators,
         sentence_scoped_barriers={GermanBarrier.LONG_SENTENCE.value.title},
     )
 
 
-def initialize_worker(model_name: str):
+def initialize_worker(
+    model_name: str,
+    operators: list[OperatorDescription],
+):
     """Initialization function for the analysis worker."""
     global _service
     import torch
 
     torch.set_num_threads(1)
 
-    _service = build_service(model_name)
+    _service = build_service(model_name, operators)
 
 
 def get_service() -> AnalysisService:
@@ -76,7 +83,3 @@ def get_barrier_definitions() -> list[BarrierType]:
 
 def get_operators(request: OperatorRequest) -> OperatorResult:
     return get_service().get_operators(request)
-
-
-def get_operator_descriptions() -> list[OperatorDescription]:
-    return get_service().get_operator_descriptions()

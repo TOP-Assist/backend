@@ -37,6 +37,7 @@ def token_texts(result: AnalysisResult, sentence: int) -> list[str]:
 def service(parser, make_analyzer) -> AnalysisService:
     return AnalysisService(
         parser=parser,
+        operators=[],
         analyzer=make_analyzer(
             rules=[
                 (PASSIVE, tokens_with_texts("werde", "gerufen")),
@@ -93,6 +94,7 @@ class TestBarriers:
     def test_token_indices_are_sorted_and_unique(self, parser, make_analyzer):
         service = AnalysisService(
             parser=parser,
+            operators=[],
             analyzer=make_analyzer(
                 rules=[
                     (PASSIVE, tokens_with_texts("gerufen", "werde", "werde"))
@@ -184,6 +186,7 @@ class TestBarrierCatalog:
         with pytest.raises(ValueError, match="unique"):
             AnalysisService(
                 parser=parser,
+                operators=[],
                 analyzer=make_analyzer(supported=[PASSIVE, PASSIVE]),
             )
 
@@ -193,6 +196,7 @@ class TestBarrierCatalog:
         with pytest.raises(ValueError, match="Unknown"):
             AnalysisService(
                 parser=parser,
+                operators=[],
                 analyzer=make_analyzer(supported=[PASSIVE]),
                 sentence_scoped_barriers={"Gibt es nicht"},
             )
