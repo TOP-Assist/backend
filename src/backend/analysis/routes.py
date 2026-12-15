@@ -14,8 +14,6 @@ from backend.analysis.schemas import (
     AnalysisResult,
     BarrierType,
     OperatorDescription,
-    OperatorRequest,
-    OperatorResult,
 )
 
 router = APIRouter(prefix="/analysis", tags=["analysis"])
@@ -33,7 +31,10 @@ WORKER_POOL_AT_CAPACITY_RESPONSE = {
 
 @router.post(
     "",
-    responses=WORKER_POOL_AT_CAPACITY_RESPONSE,
+    responses={
+        **OPERATORS_UNAVAILABLE_RESPONSE,
+        **WORKER_POOL_AT_CAPACITY_RESPONSE,
+    },
 )
 async def post_analysis(
     executor: AnalysisExecutorDep,
@@ -44,7 +45,13 @@ async def post_analysis(
             body.text,
             body.parlance_words,
             body.check_barriers,
+            body.check_operators,
         )
+    except OperatorsUnavailableError as exc:
+        raise HTTPException(
+            status_code=501,
+            detail=OPERATORS_UNAVAILABLE_DETAIL,
+        ) from exc
     except AnalysisBusyError as exc:
         raise HTTPException(
             status_code=503,
@@ -57,30 +64,6 @@ def get_barrier_definitions(
     executor: AnalysisExecutorDep,
 ) -> list[BarrierType]:
     return executor.get_barrier_definitions()
-
-
-@router.post(
-    "/operators",
-    responses={
-        **OPERATORS_UNAVAILABLE_RESPONSE,
-        **WORKER_POOL_AT_CAPACITY_RESPONSE,
-    },
-)
-async def get_operators(
-    executor: AnalysisExecutorDep, body: OperatorRequest
-) -> OperatorResult:
-    try:
-        return await executor.get_operators(body)
-    except OperatorsUnavailableError as exc:
-        raise HTTPException(
-            status_code=501,
-            detail=OPERATORS_UNAVAILABLE_DETAIL,
-        ) from exc
-    except AnalysisBusyError as exc:
-        raise HTTPException(
-            status_code=503,
-            detail=WORKER_POOL_AT_CAPACITY_DETAIL,
-        ) from exc
 
 
 @router.get("/operators", responses=OPERATORS_UNAVAILABLE_RESPONSE)

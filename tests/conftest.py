@@ -21,8 +21,9 @@ from spacy.tokens import Doc
 @Language.component("test_fake_tagger")
 def _fake_tagger(doc: Doc) -> Doc:
     """
-    Give tokens deterministic lemmas and POS tags so that parlance lookups
-    work without loading a real (large) spaCy model.
+    Give tokens deterministic lemmas and POS tags so that parlance and
+    operator lookups work without loading a real (large) spaCy model:
+    capitalized words are nouns, all other words are verbs.
     """
     for token in doc:
         token.lemma_ = token.lower_
@@ -31,7 +32,7 @@ def _fake_tagger(doc: Doc) -> Doc:
         elif token.text[:1].isupper():
             token.pos_ = "NOUN"
         else:
-            token.pos_ = "X"
+            token.pos_ = "VERB"
     return doc
 
 

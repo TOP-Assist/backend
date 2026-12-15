@@ -5,6 +5,7 @@
 
 """Tests for the structured (sentence/token) analysis result."""
 
+import asyncio
 from collections.abc import Callable, Collection, Sequence
 
 import pytest
@@ -17,13 +18,28 @@ from conftest import (
     tokens_with_texts,
 )
 from limes.models import BarrierTemplate
+from pydantic import ValidationError
 
-from backend.analysis.schemas import AnalysisResult, BarrierType
+from backend.analysis.errors import OperatorsUnavailableError
+from backend.analysis.executor import AnalysisExecutor
+from backend.analysis.operators import load_operator_descriptions
+from backend.analysis.schemas import (
+    AnalysisRequest,
+    AnalysisResult,
+    BarrierType,
+    OperatorDescription,
+    OperatorOccurrence,
+)
 from backend.analysis.service import AnalysisService
 from backend.parlance.schemas import ParlanceWord
 
 # For tests whose outcome does not depend on what the text says.
 ANY_TEXT = "Ein beliebiger Text. Sein Inhalt spielt keine Rolle."
+
+OPERATORS = [
+    OperatorDescription(id=name, operator=name, definition=f"{name} halt")
+    for name in ["analysieren", "erläutern", "nennen", "Stellung nehmen"]
+]
 
 
 def rebuild(result: AnalysisResult) -> str:
@@ -53,7 +69,7 @@ def make_service(parser, make_analyzer) -> Callable[..., AnalysisService]:
     ) -> AnalysisService:
         return AnalysisService(
             parser=parser,
-            operators=[],
+            operators=OPERATORS,
             analyzer=make_analyzer(rules=rules, supported=supported),
             sentence_scoped_barriers=sentence_scoped,
         )
@@ -242,6 +258,101 @@ class TestParlance:
         # Act & Assert
         with pytest.raises(ValueError):
             service.analyze(ANY_TEXT, check_barriers=False)
+
+
+OPERATOR_TEXT = (
+    "Analysieren Sie den Text. Bitte erläutere den Versuch und nenne zwei "
+    "Beispiele."
+)
+
+
+def analyze_operators(service: AnalysisService, text: str) -> AnalysisResult:
+    return service.analyze(text, check_barriers=False, check_operators=True)
+
+
+class TestOperators:
+    def test_operators_reference_catalog_entries_and_tokens(self, service):
+        result = analyze_operators(service, OPERATOR_TEXT)
+
+        assert result.sentences[0].operators == [
+            OperatorOccurrence(
+                operator="analysieren", lemma="analysieren", tokens=[0]
+            )
+        ]
+        assert result.sentences[1].operators == [
+            OperatorOccurrence(
+                operator="erläutern", lemma="erläutere", tokens=[1]
+            ),
+            OperatorOccurrence(operator="nennen", lemma="nenne", tokens=[5]),
+        ]
+
+    def test_stems_only_match_verbs(self, service):
+        # The fake tagger tags capitalized words as nouns.
+        result = analyze_operators(service, "Nenne zwei Beispiele.")
+
+        assert result.sentences[0].operators == []
+
+    def test_multi_word_operators_are_matched_word_by_word(self, service):
+        # Existing behavior: each word of "Stellung nehmen" counts on its own.
+        result = analyze_operators(service, "Nehmen Sie Stellung.")
+
+        assert result.sentences[0].operators == [
+            OperatorOccurrence(
+                operator="Stellung nehmen", lemma="nehmen", tokens=[0]
+            ),
+            OperatorOccurrence(
+                operator="Stellung nehmen", lemma="stellung", tokens=[2]
+            ),
+        ]
+
+    def test_result_contains_only_definitions_that_occur(self, service):
+        result = analyze_operators(service, "Bitte erläutere das.")
+
+        assert list(result.operator_definitions) == ["erläutern"]
+        definition = result.operator_definitions["erläutern"]
+        assert definition.id == definition.operator == "erläutern"
+        assert definition.definition
+
+    def test_operators_are_none_when_not_requested(self, service):
+        result = service.analyze(OPERATOR_TEXT)
+
+        assert all(s.operators is None for s in result.sentences)
+        assert result.operator_definitions == {}
+
+    def test_operators_can_be_requested_on_their_own(self, service):
+        result = analyze_operators(service, OPERATOR_TEXT)
+
+        assert all(s.barriers is None for s in result.sentences)
+        assert all(s.parlance is None for s in result.sentences)
+
+    def test_installed_operators_are_identified_by_name(self):
+        operators = load_operator_descriptions()
+
+        assert operators
+        assert all(operator.id == operator.operator for operator in operators)
+
+    def test_operators_cannot_be_requested_without_operators(self):
+        executor = AnalysisExecutor(
+            pool=None,  # pyright: ignore[reportArgumentType]
+            barrier_definitions=[],
+            operator_descriptions=[],
+        )
+
+        with pytest.raises(OperatorsUnavailableError):
+            asyncio.run(executor.analyze("Nennen Sie.", check_operators=True))
+
+
+class TestAnalysisRequest:
+    def test_operators_alone_are_a_valid_request(self):
+        request = AnalysisRequest(
+            text="Text", check_barriers=False, check_operators=True
+        )
+
+        assert request.check_operators
+
+    def test_a_request_without_any_analysis_is_rejected(self):
+        with pytest.raises(ValidationError):
+            AnalysisRequest(text="Text", check_barriers=False)
 
 
 class TestBarrierCatalog:
