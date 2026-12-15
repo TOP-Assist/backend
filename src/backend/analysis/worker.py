@@ -23,7 +23,10 @@ from backend.parlance.schemas import ParlanceWord
 _service: AnalysisService | None = None
 
 
-def initialize_worker(model_name: str):
+def initialize_worker(
+    model_name: str,
+    operators: list[OperatorDescription],
+):
     """Initialization function for the analysis worker."""
     global _service
     import torch
@@ -42,6 +45,7 @@ def initialize_worker(model_name: str):
             lemmatizer=HanTaLemmatizer.from_preset(STTS_TO_HANTA_GERMAN),
         ),
         analyzer=GermanAnalyzer(),
+        operators=operators,
     )
 
 
@@ -69,7 +73,3 @@ def get_barrier_definitions() -> list[BarrierDescription]:
 
 def get_operators(request: OperatorRequest) -> OperatorResult:
     return get_service().get_operators(request)
-
-
-def get_operator_descriptions() -> list[OperatorDescription]:
-    return get_service().get_operator_descriptions()

@@ -12,7 +12,7 @@ import asyncio
 from concurrent.futures import ProcessPoolExecutor
 from typing import Self
 
-from backend.analysis.errors import AnalysisBusyError
+from backend.analysis.errors import AnalysisBusyError, OperatorsUnavailableError
 from backend.analysis.schemas import (
     AnalysisResult,
     BarrierDescription,
@@ -23,7 +23,6 @@ from backend.analysis.schemas import (
 from backend.analysis.worker import (
     analyze_text,
     get_barrier_definitions,
-    get_operator_descriptions,
     get_operators,
 )
 from backend.parlance.schemas import ParlanceWord
@@ -44,6 +43,10 @@ class AnalysisExecutor:
     barrier_definitions: list[BarrierDescription]
         A list of BarrierDescription objects for the types of barriers that the
         analyzer behind the executor supports.
+    operator_descriptions: list[OperatorDescription]
+        The operators the pool workers were initialized with. An empty list
+        means operator analysis is unavailable, and every operator method
+        raises `OperatorsUnavailableError`.
     max_outstanding : int = 2
         The number of pending analysis requests that are held before the worker
         starts rejecting new ones outright.
@@ -76,6 +79,7 @@ class AnalysisExecutor:
     async def create(
         cls,
         pool: ProcessPoolExecutor,
+        operator_descriptions: list[OperatorDescription],
         *,
         max_outstanding: int = 2,
     ) -> Self:
@@ -83,11 +87,18 @@ class AnalysisExecutor:
         Factory for an AnalysisExecutor whose barrier definitions are fetched
         from a pool worker. This way, an executor can be created without the
         need for the creating function to know domain-specific details.
+
+        `operator_descriptions` must be the same list the pool workers were
+        initialized with.
         """
         loop = asyncio.get_running_loop()
         barriers = await loop.run_in_executor(pool, get_barrier_definitions)
-        operators = await loop.run_in_executor(pool, get_operator_descriptions)
-        return cls(pool, barriers, operators, max_outstanding=max_outstanding)
+        return cls(
+            pool,
+            barriers,
+            operator_descriptions,
+            max_outstanding=max_outstanding,
+        )
 
     async def analyze(
         self,
@@ -122,6 +133,7 @@ class AnalysisExecutor:
         self, operator_request: OperatorRequest
     ) -> OperatorResult:
         """Return operators found in a string"""
+        self._require_operators()
         if len(self._pending) >= self._max_outstanding:
             raise AnalysisBusyError("Analysis capacity is exhausted")
 
@@ -138,10 +150,19 @@ class AnalysisExecutor:
         return await asyncio.shield(future)
 
     def get_operator_descriptions(self) -> list[OperatorDescription]:
+        self._require_operators()
         return [
             operator.model_copy(deep=True)
             for operator in self._operator_descriptions
         ]
+
+    def _require_operators(self) -> None:
+        """
+        Fail before a worker is occupied: without operators, an analysis would
+        wrongly report that the text contains none.
+        """
+        if not self._operator_descriptions:
+            raise OperatorsUnavailableError("No operators are loaded")
 
     def _on_done(
         self,

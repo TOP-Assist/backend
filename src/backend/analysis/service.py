@@ -5,7 +5,6 @@
 
 """Service class for text analysis functionality."""
 
-import polars as pl
 from limes import Sentence, Text
 from limes.analyzers.base import BaseAnalyzer
 from limes.parsers import SpacyParser
@@ -27,28 +26,18 @@ from backend.parlance.schemas import ParlanceWord
 class AnalysisService:
     stemmer = Cistem()
 
-    def __init__(self, parser: SpacyParser, analyzer: BaseAnalyzer) -> None:
+    def __init__(
+        self,
+        parser: SpacyParser,
+        analyzer: BaseAnalyzer,
+        operators: list[OperatorDescription],
+    ) -> None:
         self._parser = parser
         self._analyzer = analyzer
 
-        operators: list[tuple[str, str]] = (
-            pl.read_csv(
-                "src/backend/analysis/resources/operators.csv", separator=";"
-            )
-            .select("Operator", "Definition")
-            .rows()
-        )
-
-        self.operators: list[OperatorDescription] = [
-            OperatorDescription(operator=operator, definition=definition)
-            for (operator, definition) in operators
-        ]
-
         self._operators_lemmatized = [
             token.lemma_.casefold()
-            for doc in self._parser._nlp.pipe(
-                op.operator for op in self.operators
-            )
+            for doc in self._parser._nlp.pipe(op.operator for op in operators)
             for token in doc
         ]
 
@@ -278,6 +267,3 @@ class AnalysisService:
             operators_lemmatized=lemmas,
             occurrences=occurrences,
         )
-
-    def get_operator_descriptions(self) -> list[OperatorDescription]:
-        return self.operators

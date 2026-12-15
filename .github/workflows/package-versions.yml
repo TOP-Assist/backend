@@ -1,0 +1,88 @@
+# SPDX-FileCopyrightText: 2026 Bergische Universität Wuppertal
+# SPDX-FileCopyrightText: 2026 deepsight GmbH
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# Fails a pull request that changes the contents (src/) of a workspace package
+# under packages/ without incrementing that package's version. See the
+# "Versioning" section of each package's README.
+
+name: Package versions
+
+on:
+    pull_request:
+        branches: [main]
+
+permissions:
+    contents: read
+
+concurrency:
+    group: package-versions-${{ github.event.pull_request.number }}
+    cancel-in-progress: true
+
+jobs:
+    package-versions:
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  fetch-depth: 0
+                  persist-credentials: false
+
+            - name: Require a version bump for changed packages
+              shell: python
+              env:
+                  BASE_REF: ${{ github.base_ref }}
+              run: |
+                  import os
+                  import re
+                  import subprocess
+                  import sys
+                  import tomllib
+                  from pathlib import Path
+
+
+                  def git(*args: str) -> str:
+                      return subprocess.run(
+                          ["git", *args], check=True, capture_output=True, text=True
+                      ).stdout
+
+
+                  def version(pyproject: str) -> str:
+                      return tomllib.loads(pyproject)["project"]["version"]
+
+
+                  def parse(version: str) -> tuple[int, int, int] | None:
+                      match = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)", version)
+                      return tuple(map(int, match.groups())) if match else None
+
+
+                  # HEAD is GitHub's merge of the pull request into the target
+                  # branch, so this compares against the target branch as it is now.
+                  base = git("merge-base", "HEAD", f"origin/{os.environ['BASE_REF']}").strip()
+                  failed = False
+
+                  for pyproject in sorted(Path("packages").glob("*/pyproject.toml")):
+                      package = pyproject.parent
+                      if not git("diff", "--name-only", base, "HEAD", "--", f"{package}/src"):
+                          print(f"{package}: unchanged")
+                          continue
+
+                      new = version(pyproject.read_text())
+                      try:
+                          old = version(git("show", f"{base}:{pyproject}"))
+                      except subprocess.CalledProcessError:
+                          print(f"{package}: new package at version {new}")
+                          continue
+
+                      if parse(new) is None:
+                          print(f"::error file={pyproject}::{package}: version {new!r} is not of the form MAJOR.MINOR.PATCH")
+                          failed = True
+                      elif parse(old) is not None and parse(new) <= parse(old):
+                          print(f"::error file={pyproject}::{package}: src/ changed, but the version was not increased (target branch: {old}, here: {new}). See {package}/README.md.")
+                          failed = True
+                      else:
+                          print(f"{package}: {old} -> {new}")
+
+                  sys.exit(1 if failed else 0)
