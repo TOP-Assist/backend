@@ -5,25 +5,47 @@
 
 """Service class for text analysis functionality."""
 
-from limes import Sentence, Text
+from collections.abc import Collection, Iterable, Sequence
+
+from limes import Text
 from limes.analyzers.base import BaseAnalyzer
+from limes.models import Barrier
 from limes.parsers import SpacyParser
 from limes.protocols import TokenProtocol
 from nltk import Cistem
 
 from backend.analysis.schemas import (
     AnalysisResult,
-    BarrierDescription,
-    BarrierTokenHighlight,
+    BarrierOccurrence,
+    BarrierType,
     OperatorDescription,
     OperatorRequest,
     OperatorResult,
+    Token,
     TokenHighlight,
 )
+from backend.analysis.schemas import Sentence as SentenceResult
 from backend.parlance.schemas import ParlanceWord
 
 
 class AnalysisService:
+    """
+    Service for analyzing texts with respect to barriers and parlance words.
+
+    Parameters
+    ----------
+    parser : SpacyParser
+        The parser used to split texts into sentences and tokens.
+    analyzer : BaseAnalyzer
+        The analyzer used for barrier detection. The titles of its supported
+        barriers serve as barrier type identifiers and must be unique.
+    operators : list[OperatorDescription]
+        The operators to find in texts.
+    sentence_scoped_barriers : Collection[str]
+        Titles of barrier types that concern a sentence as a whole rather than
+        individual tokens (e.g. "long sentence").
+    """
+
     stemmer = Cistem()
 
     def __init__(
@@ -31,9 +53,15 @@ class AnalysisService:
         parser: SpacyParser,
         analyzer: BaseAnalyzer,
         operators: list[OperatorDescription],
+        *,
+        sentence_scoped_barriers: Collection[str] = (),
     ) -> None:
         self._parser = parser
         self._analyzer = analyzer
+        self._sentence_scoped_barriers = frozenset(sentence_scoped_barriers)
+        self._barrier_types = self._build_barrier_types(
+            analyzer.supported_barriers
+        )
 
         self._operators_lemmatized = [
             token.lemma_.casefold()
@@ -45,17 +73,48 @@ class AnalysisService:
             self.stemmer.stem(op) for op in self._operators_lemmatized
         ]
 
-    def get_barrier_definitions(self) -> list[BarrierDescription]:
+    def _build_barrier_types(
+        self,
+        barriers: Iterable[Barrier],
+    ) -> dict[str, BarrierType]:
+        types: dict[str, BarrierType] = {}
+        for barrier in barriers:
+            if barrier.title in types:
+                raise ValueError(
+                    "Barrier titles must be unique, but "
+                    f"'{barrier.title}' occurs more than once."
+                )
+            types[barrier.title] = self._to_barrier_type(barrier)
+
+        unknown = self._sentence_scoped_barriers - types.keys()
+        if unknown:
+            raise ValueError(
+                f"Unknown sentence-scoped barrier types: {sorted(unknown)}"
+            )
+        return types
+
+    def _to_barrier_type(self, barrier: Barrier) -> BarrierType:
+        return BarrierType(
+            id=barrier.title,
+            title=barrier.title,
+            category=barrier.category.value,
+            description=barrier.description,
+            suggestion=barrier.suggested_improvement,
+            scope=(
+                "sentence"
+                if barrier.title in self._sentence_scoped_barriers
+                else "tokens"
+            ),
+        )
+
+    def get_barrier_definitions(self) -> list[BarrierType]:
         """
-        Retrieve a static list of barrier definitions for all barriers supported
-        by the registered analyzer.
+        Retrieve a static list of all barrier types supported by the
+        registered analyzer.
         """
         return [
-            BarrierDescription(
-                title=barrier.title,
-                description=barrier.description,
-            )
-            for barrier in self._analyzer.supported_barriers
+            barrier_type.model_copy()
+            for barrier_type in self._barrier_types.values()
         ]
 
     def analyze(
@@ -71,174 +130,70 @@ class AnalysisService:
         if not check_barriers and parlance_words is None:
             raise ValueError("At least one analysis operation is required")
 
-        barriers: list[BarrierTokenHighlight] | None = (
-            [] if check_barriers else None
-        )
-        parlance: list[TokenHighlight] | None = (
-            [] if parlance_words is not None else None
-        )
-
-        # No parsing is needed for an empty-lexicon-only request.
-        if not check_barriers and not parlance_words:
-            return AnalysisResult(
-                text=text,
-                barriers=barriers,
-                parlance=parlance,
-            )
-
         analyzed = Text(
             raw=text,
             parser=self._parser,
             analyzer=self._analyzer,
         )
 
-        search_from = 0
-        next_barrier_number = 1
+        sentences: list[SentenceResult] = []
+        barrier_types: dict[str, BarrierType] = {}
 
         for sentence in analyzed.sentences:
-            sentence_text = str(sentence)
-            start = text.find(sentence_text, search_from)
+            tokens = [
+                Token(text=token.text, whitespace=_trailing_whitespace(token))
+                for token in sentence
+            ]
 
-            if start < 0:
-                raise RuntimeError("Cannot align sentence with input")
-
-            search_from = start + len(sentence_text)
-
-            if barriers is not None:
-                findings, next_barrier_number = self._find_barriers(
-                    sentence,
-                    sentence_start=start,
-                    first_barrier_number=next_barrier_number,
-                )
-                barriers.extend(findings)
-
-            if parlance is not None and parlance_words:
-                parlance.extend(
-                    self._find_parlance(
-                        sentence,
-                        sentence_start=start,
-                        words=parlance_words,
+            barriers: list[BarrierOccurrence] | None = None
+            if check_barriers:
+                barriers = []
+                for barrier in sentence.barriers or ():
+                    indices = _token_indices(barrier.affected_tokens, tokens)
+                    if not indices:
+                        continue
+                    barrier_type = self._barrier_types.get(
+                        barrier.title
+                    ) or self._to_barrier_type(barrier)
+                    barrier_types[barrier_type.id] = barrier_type
+                    barriers.append(
+                        BarrierOccurrence(type=barrier_type.id, tokens=indices)
                     )
+
+            parlance: list[int] | None = None
+            if parlance_words is not None:
+                parlance = _token_indices(
+                    (
+                        token
+                        for word in parlance_words
+                        for token in sentence.find(
+                            word=word.word,
+                            pos=word.pos_tag,
+                        )
+                        or ()
+                    ),
+                    tokens,
                 )
 
-        return AnalysisResult(
-            text=text,
-            barriers=barriers,
-            parlance=parlance,
-        )
-
-    def _find_barriers(
-        self,
-        sentence: Sentence,
-        *,
-        sentence_start: int,
-        first_barrier_number: int,
-    ) -> tuple[list[BarrierTokenHighlight], int]:
-        """Return token highlights and the next available barrier number."""
-        highlights: list[BarrierTokenHighlight] = []
-        next_number = first_barrier_number
-        sentence_text = str(sentence)
-
-        for barrier in sentence.barriers or ():
-            if barrier.affected_tokens is None:
-                continue
-
-            occurrence: list[BarrierTokenHighlight] = []
-
-            for token in sorted(
-                barrier.affected_tokens,
-                key=lambda item: item.i,
-            ):
-                position = self._locate_token(
-                    token,
-                    sentence_text=sentence_text,
-                    sentence_start=sentence_start,
+            sentences.append(
+                SentenceResult(
+                    tokens=tokens,
+                    barriers=barriers,
+                    parlance=parlance,
                 )
-                if position is None:
-                    continue
-
-                start, end = position
-                occurrence.append(
-                    BarrierTokenHighlight(
-                        title=barrier.title,
-                        description=barrier.description,
-                        suggestion=barrier.suggested_improvement,
-                        barrier_number=next_number,
-                        start=start,
-                        end=end,
-                        token=str(token),
-                    )
-                )
-
-            if occurrence:
-                highlights.extend(occurrence)
-                next_number += 1
-
-        return highlights, next_number
-
-    def _find_parlance(
-        self,
-        sentence: Sentence,
-        *,
-        sentence_start: int,
-        words: list[ParlanceWord],
-    ) -> list[TokenHighlight]:
-        """Return unique matching token spans in source order."""
-        highlights: dict[tuple[int, int], TokenHighlight] = {}
-        sentence_text = str(sentence)
-
-        for word in words:
-            matches = sentence.find(
-                word=word.word,
-                pos=word.pos_tag,
             )
 
-            for token in matches or ():
-                position = self._locate_token(
-                    token,
-                    sentence_text=sentence_text,
-                    sentence_start=sentence_start,
-                )
-                if position is None:
-                    continue
+        rebuilt = "".join(
+            token.text + token.whitespace
+            for sentence in sentences
+            for token in sentence.tokens
+        )
+        if rebuilt != text:
+            raise RuntimeError("Tokenization does not reproduce the input text")
 
-                start, end = position
-                highlights[position] = TokenHighlight(
-                    start=start,
-                    end=end,
-                    token=str(token),
-                )
-
-        return [highlights[position] for position in sorted(highlights)]
-
-    @staticmethod
-    def _locate_token(
-        token: TokenProtocol,
-        *,
-        sentence_text: str,
-        sentence_start: int,
-    ) -> tuple[int, int] | None:
-        """Convert a sentence-local token offset to a text-global span."""
-        token_text = str(token)
-
-        # Preserves the old application's highlighting policy.
-        if not any(character.isalpha() for character in token_text):
-            return None
-
-        local_start = token._token.idx  # pyright: ignore[reportAttributeAccessIssue]
-        local_end = local_start + len(token_text)
-
-        if (
-            sentence_start < 0
-            or local_start < 0
-            or local_end > len(sentence_text)
-            or sentence_text[local_start:local_end] != token_text
-        ):
-            raise RuntimeError("Cannot align analyzed token with input")
-
-        return (
-            sentence_start + local_start,
-            sentence_start + local_end,
+        return AnalysisResult(
+            sentences=sentences,
+            barrier_types=barrier_types,
         )
 
     def get_operators(self, request: OperatorRequest) -> OperatorResult:
@@ -267,3 +222,29 @@ class AnalysisService:
             operators_lemmatized=lemmas,
             occurrences=occurrences,
         )
+
+
+def _trailing_whitespace(token: TokenProtocol) -> str:
+    """The whitespace directly following the given token."""
+    # Acccessing private stuff is dirty but this edge case does not warrant
+    # adjusting TokenProtocol.
+    return token._token.whitespace_  # pyright: ignore[reportAttributeAccessIssue]
+
+
+def _token_indices(
+    affected: Iterable[TokenProtocol] | None,
+    tokens: Sequence[Token],
+) -> list[int]:
+    """
+    Sorted, unique indices of the affected tokens within their sentence.
+
+    Sentences are parsed as separate documents, so `token.i` already is the
+    index of a token within its sentence.
+    """
+    indices: set[int] = set()
+    for token in affected or ():
+        index = token.i
+        if not 0 <= index < len(tokens) or tokens[index].text != token.text:
+            raise RuntimeError("Cannot align analyzed token with its sentence")
+        indices.add(index)
+    return sorted(indices)

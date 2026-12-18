@@ -9,13 +9,14 @@ executed.
 """
 
 import asyncio
+from asyncio import Future
 from concurrent.futures import ProcessPoolExecutor
 from typing import Self
 
 from backend.analysis.errors import AnalysisBusyError, OperatorsUnavailableError
 from backend.analysis.schemas import (
     AnalysisResult,
-    BarrierDescription,
+    BarrierType,
     OperatorDescription,
     OperatorRequest,
     OperatorResult,
@@ -30,7 +31,7 @@ from backend.parlance.schemas import ParlanceWord
 
 class AnalysisExecutor:
     """
-    Executor for handing off analysis jobs to available analysis workers..
+    Executor for handing off analysis jobs to available analysis workers.
 
     Parameters
     ----------
@@ -40,8 +41,8 @@ class AnalysisExecutor:
         increasing this comes with RAM cost. Also keep in mind that each fastAPI
         worker has its own pool, so the number of models loaded is "number of
         fastAPI workers x number of pool workers".
-    barrier_definitions: list[BarrierDescription]
-        A list of BarrierDescription objects for the types of barriers that the
+    barrier_definitions: list[BarrierType]
+        A list of BarrierType objects for the types of barriers that the
         analyzer behind the executor supports.
     operator_descriptions: list[OperatorDescription]
         The operators the pool workers were initialized with. An empty list
@@ -55,7 +56,7 @@ class AnalysisExecutor:
     def __init__(
         self,
         pool: ProcessPoolExecutor,
-        barrier_definitions: list[BarrierDescription],
+        barrier_definitions: list[BarrierType],
         operator_descriptions: list[OperatorDescription],
         *,
         max_outstanding: int = 2,
@@ -65,7 +66,9 @@ class AnalysisExecutor:
 
         self._pool = pool
         self._max_outstanding = max_outstanding
-        self._pending: set[asyncio.Future[AnalysisResult]] = set()
+        self._pending: set[Future[AnalysisResult] | Future[OperatorResult]] = (
+            set()
+        )
         self._barrier_definitions = tuple(
             definition.model_copy(deep=True)
             for definition in barrier_definitions
@@ -122,7 +125,7 @@ class AnalysisExecutor:
         # subprocess is still executing the analysis.
         return await asyncio.shield(future)
 
-    def get_barrier_definitions(self) -> list[BarrierDescription]:
+    def get_barrier_definitions(self) -> list[BarrierType]:
         """Return cached metadata without occupying an analysis worker."""
         return [
             definition.model_copy(deep=True)
@@ -166,7 +169,7 @@ class AnalysisExecutor:
 
     def _on_done(
         self,
-        future: asyncio.Future[AnalysisResult],
+        future: Future[AnalysisResult] | Future[OperatorResult],
     ) -> None:
         self._pending.discard(future)
 
