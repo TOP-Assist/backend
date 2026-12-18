@@ -35,8 +35,10 @@ TEXT = (
 
 
 def test_real_pipeline_produces_lossless_tokens(service):
+    # Act
     result = service.analyze(TEXT)
 
+    # Assert
     rebuilt = "".join(
         token.text + token.whitespace
         for sentence in result.sentences
@@ -46,8 +48,10 @@ def test_real_pipeline_produces_lossless_tokens(service):
 
 
 def test_real_pipeline_connects_passive_voice_tokens(service):
+    # Act
     result = service.analyze(TEXT)
 
+    # Assert
     passive = [
         (sentence, barrier)
         for sentence in result.sentences
@@ -63,6 +67,8 @@ def test_real_pipeline_connects_passive_voice_tokens(service):
 
 
 def test_real_pipeline_marks_long_sentence_as_sentence_scoped(service):
+    # Act
     result = service.analyze(TEXT)
 
+    # Assert
     assert result.barrier_types["Langer Satz"].scope == "sentence"

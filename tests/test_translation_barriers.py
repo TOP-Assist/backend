@@ -46,21 +46,22 @@ def barriers_section(*barriers: TranslationBarrier) -> str:
 
 
 def test_occurrences_are_grouped_by_type_in_order_of_appearance():
-    section = default.prepare(
-        PROMPT,
-        barriers=[
-            TranslationBarrier(
-                type="Passivstruktur", fragments=["werde", "gerufen"]
-            ),
-            TranslationBarrier(type="Zahlwort", fragments=["drei"]),
-            TranslationBarrier(
-                type="Passivstruktur", fragments=["wurde", "gesehen"]
-            ),
-        ],
-        barrier_types=TYPES,
-    )
+    # Arrange
+    barriers = [
+        TranslationBarrier(
+            type="Passivstruktur", fragments=["werde", "gerufen"]
+        ),
+        TranslationBarrier(type="Zahlwort", fragments=["drei"]),
+        TranslationBarrier(
+            type="Passivstruktur", fragments=["wurde", "gesehen"]
+        ),
+    ]
 
-    assert section.splitlines()[:2] == [
+    # Act
+    prompt = default.prepare(PROMPT, barriers=barriers, barrier_types=TYPES)
+
+    # Assert
+    assert prompt.splitlines()[:2] == [
         (
             "Barrieren: 1. Passivstruktur: „werde … gerufen“, „wurde … gesehen“. "
             "Diese Sprachbarriere kann wie folgt entfernt werden: "
@@ -74,29 +75,44 @@ def test_occurrences_are_grouped_by_type_in_order_of_appearance():
 
 
 def test_sentence_scoped_barriers_are_not_listed():
-    section = barriers_section(
-        TranslationBarrier(type="Langer Satz", fragments=["Ein", "langer Satz"])
+    # Arrange
+    barrier = TranslationBarrier(
+        type="Langer Satz", fragments=["Ein", "langer Satz"]
     )
 
+    # Act
+    section = barriers_section(barrier)
+
+    # Assert
     assert section == "Keine Sprachbarrieren identifiziert."
 
 
 def test_unknown_barrier_types_are_skipped():
-    section = barriers_section(
+    # Arrange
+    barriers = [
         TranslationBarrier(type="Gibt es nicht", fragments=["x"]),
         TranslationBarrier(type="Zahlwort", fragments=["drei"]),
-    )
+    ]
 
+    # Act
+    section = barriers_section(*barriers)
+
+    # Assert
     assert section.startswith("1. Zahlwort: „drei“.")
 
 
 def test_no_barriers():
-    assert barriers_section() == "Keine Sprachbarrieren identifiziert."
+    # Act
+    section = barriers_section()
+
+    # Assert
+    assert section == "Keine Sprachbarrieren identifiziert."
 
 
 def test_request_requires_at_least_one_fragment_per_barrier():
+    # Arrange
+    barriers = [{"type": "Zahlwort", "fragments": []}]
+
+    # Act & Assert
     with pytest.raises(ValidationError):
-        TranslationRequest(
-            text="Text",
-            barriers=[{"type": "Zahlwort", "fragments": []}],  # pyright: ignore[reportArgumentType]
-        )
+        TranslationRequest(text="Text", barriers=barriers)  # pyright: ignore[reportArgumentType]
