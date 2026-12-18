@@ -3,11 +3,15 @@
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-from collections.abc import Sequence
+import logging
+from collections.abc import Mapping, Sequence
 from importlib.resources import files
 from string import Formatter
 
-from backend.analysis.schemas import BarrierTokenHighlight
+from backend.analysis.schemas import BarrierType
+from backend.translation.schemas import TranslationBarrier
+
+logger = logging.getLogger(__name__)
 
 # One file per prompt variant, selected via the `LLM_PROMPT_VARIANT` setting.
 # Files are sent verbatim, so keep `{barriers}` and `{parlance_words}` intact
@@ -62,12 +66,13 @@ def get_prompt(variant: str) -> str:
 def prepare(
     prompt: str,
     *,
-    barriers: Sequence[BarrierTokenHighlight] = (),
+    barriers: Sequence[TranslationBarrier] = (),
+    barrier_types: Mapping[str, BarrierType],
     parlance_words: Sequence[str] = (),
 ) -> str:
     """Populate the prompt's placeholders."""
     return prompt.format(
-        barriers=_format_barrier_suggestions(barriers),
+        barriers=_format_barrier_suggestions(barriers, barrier_types),
         parlance_words=(
             ", ".join(parlance_words)
             if parlance_words
@@ -77,21 +82,37 @@ def prepare(
 
 
 def _format_barrier_suggestions(
-    barriers: Sequence[BarrierTokenHighlight],
+    barriers: Sequence[TranslationBarrier],
+    barrier_types: Mapping[str, BarrierType],
 ) -> str:
-    """Preserve the original barrier-formatting behavior."""
+    """
+    List the barriers grouped by type, so that each type's suggestion is
+    given once for all of its occurrences. Sentence-scoped barriers (e.g. long
+    sentences) are omitted, as the prompt covers them in general terms.
+    """
+    occurrences: dict[str, list[str]] = {}
+    for barrier in barriers:
+        barrier_type = barrier_types.get(barrier.type)
+        if barrier_type is None:
+            logger.warning("Ignoring unknown barrier type '%s'.", barrier.type)
+            continue
+        if barrier_type.scope == "sentence":
+            continue
+        occurrences.setdefault(barrier_type.id, []).append(
+            "„" + " … ".join(barrier.fragments) + "“"
+        )
+
     suggestions = [
         (
-            f"{index + 1}. Wort {barrier.token} ist ein {barrier.title}. "
+            f"{index}. {barrier_types[type_id].title}: {', '.join(quotes)}. "
             "Diese Sprachbarriere kann wie folgt entfernt werden: "
-            f"{barrier.suggestion}"
+            f"{barrier_types[type_id].suggestion}"
         )
-        for index, barrier in enumerate(barriers)
-        if barrier.title != "Langer Satz"
+        for index, (type_id, quotes) in enumerate(occurrences.items(), 1)
     ]
 
     return (
-        "\n".join(suggestions).strip()
+        "\n".join(suggestions)
         if suggestions
         else "Keine Sprachbarrieren identifiziert."
     )

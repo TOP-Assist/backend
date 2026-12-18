@@ -9,8 +9,6 @@ from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from backend.analysis.schemas import BarrierTokenHighlight
-
 
 class TranslationStrategy(StrEnum):
     """
@@ -20,12 +18,26 @@ class TranslationStrategy(StrEnum):
     DEFAULT = "default"
 
 
+class TranslationBarrier(BaseModel):
+    """A barrier occurrence that the translation should resolve."""
+
+    type: str = Field(..., description="The `id` of the barrier's type.")
+    fragments: list[str] = Field(
+        ...,
+        min_length=1,
+        description=(
+            "The affected text in reading order; non-adjacent parts of the "
+            "barrier (e.g. 'werde' and 'gerufen') are separate fragments."
+        ),
+    )
+
+
 class TranslationRequest(BaseModel):
     """A user request for translation."""
 
     text: str
     strategy: TranslationStrategy = TranslationStrategy.DEFAULT
-    barriers: list[BarrierTokenHighlight] | None = None
+    barriers: list[TranslationBarrier] | None = None
     parlance_words: list[str] | None = None
 
 
