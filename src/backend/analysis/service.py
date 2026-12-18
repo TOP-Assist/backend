@@ -5,7 +5,7 @@
 
 """Service class for text analysis functionality."""
 
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Iterable, Sequence
 
 from limes import Text
 from limes.analyzers.base import BaseAnalyzer
@@ -41,9 +41,6 @@ class AnalysisService:
         barriers serve as barrier type identifiers and must be unique.
     operators : list[OperatorDescription]
         The operators to find in texts.
-    sentence_scoped_barriers : Collection[str]
-        Titles of barrier types that concern a sentence as a whole rather than
-        individual tokens (e.g. "long sentence").
     """
 
     stemmer = Cistem()
@@ -53,12 +50,9 @@ class AnalysisService:
         parser: SpacyParser,
         analyzer: BaseAnalyzer,
         operators: list[OperatorDescription],
-        *,
-        sentence_scoped_barriers: Collection[str] = (),
     ) -> None:
         self._parser = parser
         self._analyzer = analyzer
-        self._sentence_scoped_barriers = frozenset(sentence_scoped_barriers)
         self._barrier_types = self._build_barrier_types(
             analyzer.supported_barriers
         )
@@ -84,28 +78,8 @@ class AnalysisService:
                     "Barrier titles must be unique, but "
                     f"'{barrier.title}' occurs more than once."
                 )
-            types[barrier.title] = self._to_barrier_type(barrier)
-
-        unknown = self._sentence_scoped_barriers - types.keys()
-        if unknown:
-            raise ValueError(
-                f"Unknown sentence-scoped barrier types: {sorted(unknown)}"
-            )
+            types[barrier.title] = BarrierType.from_limes_barrier(barrier)
         return types
-
-    def _to_barrier_type(self, barrier: Barrier) -> BarrierType:
-        return BarrierType(
-            id=barrier.title,
-            title=barrier.title,
-            category=barrier.category.value,
-            description=barrier.description,
-            suggestion=barrier.suggested_improvement,
-            scope=(
-                "sentence"
-                if barrier.title in self._sentence_scoped_barriers
-                else "tokens"
-            ),
-        )
 
     def get_barrier_definitions(self) -> list[BarrierType]:
         """
@@ -154,7 +128,7 @@ class AnalysisService:
                         continue
                     barrier_type = self._barrier_types.get(
                         barrier.title
-                    ) or self._to_barrier_type(barrier)
+                    ) or BarrierType.from_limes_barrier(barrier)
                     barrier_types[barrier_type.id] = barrier_type
                     barriers.append(
                         BarrierOccurrence(type=barrier_type.id, tokens=indices)

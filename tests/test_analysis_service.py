@@ -5,7 +5,7 @@
 
 """Tests for the structured (sentence/token) analysis result."""
 
-from collections.abc import Callable, Collection, Sequence
+from collections.abc import Callable, Sequence
 
 import pytest
 from conftest import (
@@ -41,21 +41,19 @@ def token_texts(result: AnalysisResult, sentence: int) -> list[str]:
 @pytest.fixture
 def make_service(parser, make_analyzer) -> Callable[..., AnalysisService]:
     """
-    Build a service with exactly the barrier rules, supported barrier types
-    and sentence-scoped types that a test relies on.
+    Build a service with exactly the barrier rules and supported barrier
+    types that a test relies on.
     """
 
     def factory(
         *,
         rules: Sequence[tuple[BarrierTemplate, DetectionRule]] = (),
         supported: Sequence[BarrierTemplate] | None = None,
-        sentence_scoped: Collection[str] = (),
     ) -> AnalysisService:
         return AnalysisService(
             parser=parser,
             operators=[],
             analyzer=make_analyzer(rules=rules, supported=supported),
-            sentence_scoped_barriers=sentence_scoped,
         )
 
     return factory
@@ -167,11 +165,10 @@ class TestBarriers:
             )
         }
 
-    def test_configured_types_are_sentence_scoped(self, make_service):
+    def test_long_sentences_are_sentence_scoped(self, make_service):
         # Arrange
         service = make_service(
             rules=[(LONG_SENTENCE, all_words_if_longer_than(7))],
-            sentence_scoped={LONG_SENTENCE.title},
         )
         text = (
             "Das ist ein Satz mit sehr sehr sehr sehr sehr sehr sehr sehr sehr "
@@ -249,7 +246,6 @@ class TestBarrierCatalog:
         # Arrange
         service = make_service(
             supported=[PASSIVE, LONG_SENTENCE, DECOMPOSED_VERB],
-            sentence_scoped={LONG_SENTENCE.title},
         )
 
         # Act
@@ -270,19 +266,3 @@ class TestBarrierCatalog:
         # Act & Assert
         with pytest.raises(ValueError, match="unique"):
             AnalysisService(parser=parser, operators=[], analyzer=analyzer)
-
-    def test_unknown_sentence_scoped_titles_are_rejected(
-        self, parser, make_analyzer
-    ):
-        # Arrange
-        analyzer = make_analyzer(supported=[PASSIVE])
-        unknown_titles = {"Gibt es nicht"}
-
-        # Act & Assert
-        with pytest.raises(ValueError, match="Unknown"):
-            AnalysisService(
-                parser=parser,
-                operators=[],
-                analyzer=analyzer,
-                sentence_scoped_barriers=unknown_titles,
-            )

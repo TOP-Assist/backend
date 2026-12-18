@@ -30,7 +30,6 @@ def build_service(
     """Create the analysis service for German texts."""
     import spacy
     from limes.analyzers.de import GermanAnalyzer
-    from limes.analyzers.de.barriers import GermanBarrier
     from limes.parsers import SpacyParser
 
     spacy.require_cpu()  # pyright: ignore[reportPrivateImportUsage]
@@ -42,7 +41,6 @@ def build_service(
         ),
         analyzer=GermanAnalyzer(),
         operators=operators,
-        sentence_scoped_barriers={GermanBarrier.LONG_SENTENCE.value.title},
     )
 
 

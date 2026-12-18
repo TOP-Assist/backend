@@ -7,9 +7,13 @@
 
 from typing import Literal, Self
 
+from limes.analyzers.de.barriers import GermanBarrier
+from limes.models import Barrier
 from pydantic import BaseModel, Field, model_validator
 
 from backend.parlance.schemas import ParlanceWord
+
+_SENTENCE_SCOPED_BARRIERS = frozenset({GermanBarrier.LONG_SENTENCE.value.title})
 
 
 class BarrierType(BaseModel):
@@ -38,6 +42,25 @@ class BarrierType(BaseModel):
             "highlighting each of their tokens."
         ),
     )
+
+    @classmethod
+    def from_limes_barrier(cls, barrier: Barrier) -> Self:
+        """
+        Create a `BarrierType` instance based on `limes` output, supplementing
+        missing information not covered by `limes` (i.e. `scope`).
+        """
+        return cls(
+            id=barrier.title,
+            title=barrier.title,
+            category=barrier.category.value,
+            description=barrier.description,
+            suggestion=barrier.suggested_improvement,
+            scope=(
+                "sentence"
+                if barrier.title in _SENTENCE_SCOPED_BARRIERS
+                else "tokens"
+            ),
+        )
 
 
 class OperatorDescription(BaseModel):
