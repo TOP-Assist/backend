@@ -32,10 +32,10 @@ The following types of data are shipped as separate packages.
 
 #### Operators
 
-The operator definitions used for operator analysis (`POST /v1/analysis/operators`, `GET /v1/analysis/operators` and the operator validators behind `POST /v1/validation`).
+The operator definitions used for operator analysis (`POST /v1/analysis` with `check_operators`, `GET /v1/analysis/operators` and the operator validators behind `POST /v1/validation`).
 
 **If you choose to not load operators in your deployment:**
-The backend then logs a warning on startup, and all three endpoints above respond with `501 Not Implemented`.
+The backend then logs a warning on startup, and the endpoints above respond with `501 Not Implemented` when asked for operators.
 
 ### Running natively
 

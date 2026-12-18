@@ -14,8 +14,6 @@ from backend.analysis.schemas import (
     AnalysisResult,
     BarrierType,
     OperatorDescription,
-    OperatorRequest,
-    OperatorResult,
 )
 from backend.analysis.service import AnalysisService
 from backend.parlance.schemas import ParlanceWord
@@ -69,17 +67,15 @@ def analyze_text(
     text: str,
     parlance_words: list[ParlanceWord] | None = None,
     check_barriers: bool = True,
+    check_operators: bool = False,
 ) -> AnalysisResult:
     return get_service().analyze(
         text,
         check_barriers=check_barriers,
         parlance_words=parlance_words,
+        check_operators=check_operators,
     )
 
 
 def get_barrier_definitions() -> list[BarrierType]:
     return get_service().get_barrier_definitions()
-
-
-def get_operators(request: OperatorRequest) -> OperatorResult:
-    return get_service().get_operators(request)

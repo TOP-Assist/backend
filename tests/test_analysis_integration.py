@@ -77,3 +77,20 @@ def test_real_pipeline_marks_long_sentence_as_sentence_scoped(service):
 
     # Assert
     assert result.barrier_types["Langer Satz"].scope == "sentence"
+
+
+def test_real_pipeline_finds_operators_per_sentence(service):
+    # Arrange
+    text = "Ich werde gerufen. Bitte erläutern Sie den Versuch."
+
+    # Act
+    result = service.analyze(text, check_barriers=False, check_operators=True)
+
+    # Assert
+    found = [
+        (index, sentence.tokens[occurrence.tokens[0]].text, occurrence.operator)
+        for index, sentence in enumerate(result.sentences)
+        for occurrence in sentence.operators or []
+    ]
+    assert found == [(1, "erläutern", "erläutern")]
+    assert result.operator_definitions["erläutern"].definition

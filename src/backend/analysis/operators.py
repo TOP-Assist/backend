@@ -43,8 +43,9 @@ def load_operator_descriptions() -> list[OperatorDescription]:
         )
         return []
 
+    # The package guarantees unique operator names, which serve as ids.
     operators = TypeAdapter(list[OperatorDescription]).validate_python(
-        load_operators()
+        [{**record, "id": record["operator"]} for record in load_operators()]
     )
 
     if operators:

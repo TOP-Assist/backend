@@ -41,27 +41,17 @@ class BarrierType(BaseModel):
 
 
 class OperatorDescription(BaseModel):
+    """An operator, i.e. a verb that states what a task asks for."""
+
+    id: str = Field(
+        ...,
+        description=(
+            "Stable identifier of the operator that occurrences refer to. "
+            "Currently identical to `operator`."
+        ),
+    )
     operator: str
     definition: str
-
-
-class TokenHighlight(BaseModel):
-    """
-    A token to be highlighted in a given source text.
-    """
-
-    start: int = Field(
-        ...,
-        description="Index of first character of token in the source string.",
-    )
-    end: int = Field(
-        ...,
-        description="Index after the last character of the token.",
-    )
-    token: str = Field(
-        ...,
-        description="The character sequence of the token.",
-    )
 
 
 class Token(BaseModel):
@@ -89,6 +79,22 @@ class BarrierOccurrence(BaseModel):
     )
 
 
+class OperatorOccurrence(BaseModel):
+    """A single occurrence of an operator within a sentence."""
+
+    operator: str = Field(..., description="The `id` of the operator.")
+    lemma: str = Field(
+        ...,
+        description="The lemma by which the occurrence was matched.",
+    )
+    tokens: list[int] = Field(
+        ...,
+        description=(
+            "Sorted indices of the operator's tokens in the sentence's `tokens`."
+        ),
+    )
+
+
 class Sentence(BaseModel):
     """A sentence of an analyzed text, as well as its analysis results."""
 
@@ -104,6 +110,10 @@ class Sentence(BaseModel):
             "None if not requested."
         ),
     )
+    operators: list[OperatorOccurrence] | None = Field(
+        ...,
+        description="Operators in the sentence; None if not requested.",
+    )
 
 
 class AnalysisRequest(BaseModel):
@@ -112,17 +122,22 @@ class AnalysisRequest(BaseModel):
     text: str
     parlance_words: list[ParlanceWord] | None = None
     check_barriers: bool = True
+    check_operators: bool = False
 
     @model_validator(mode="after")
     def check_analysis_is_requested(self) -> Self:
         """
-        Ensure that the request actually contains a request for analysis to rule
-        out cases where the client sends a request that contains no parlance
-        and asks to omit barrier analysis.
+        Ensure that the request actually asks for at least one analysis, to
+        rule out requests that omit parlance, barrier and operator analysis.
         """
-        if self.parlance_words is None and not self.check_barriers:
+        if (
+            self.parlance_words is None
+            and not self.check_barriers
+            and not self.check_operators
+        ):
             raise ValueError(
-                "The request requested neither parlance nor barrier analysis."
+                "The request requested neither parlance, barrier nor "
+                "operator analysis."
             )
         return self
 
@@ -135,26 +150,7 @@ class AnalysisResult(BaseModel):
         ...,
         description="All barrier types that occur in `sentences`, by `id`.",
     )
-
-
-class OperatorRequest(BaseModel):
-    input: str = Field(
+    operator_definitions: dict[str, OperatorDescription] = Field(
         ...,
-        description="The input text in which the Operators should be identified.",
-    )
-
-
-class OperatorResult(BaseModel):
-    operators: list[str] = Field(
-        ..., description="Resulting list of operators found in a given input."
-    )
-
-    operators_lemmatized: list[str] = Field(
-        ...,
-        description="Resulting list of operator-lemmas found in a given input.",
-    )
-
-    occurrences: list[TokenHighlight] = Field(
-        ...,
-        description="Highlighting indicators for Operators in a given input.s",
+        description="All operators that occur in `sentences`, by `id`.",
     )

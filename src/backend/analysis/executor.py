@@ -18,13 +18,10 @@ from backend.analysis.schemas import (
     AnalysisResult,
     BarrierType,
     OperatorDescription,
-    OperatorRequest,
-    OperatorResult,
 )
 from backend.analysis.worker import (
     analyze_text,
     get_barrier_definitions,
-    get_operators,
 )
 from backend.parlance.schemas import ParlanceWord
 
@@ -46,7 +43,7 @@ class AnalysisExecutor:
         analyzer behind the executor supports.
     operator_descriptions: list[OperatorDescription]
         The operators the pool workers were initialized with. An empty list
-        means operator analysis is unavailable, and every operator method
+        means operator analysis is unavailable, and requesting operators
         raises `OperatorsUnavailableError`.
     max_outstanding : int = 2
         The number of pending analysis requests that are held before the worker
@@ -66,9 +63,7 @@ class AnalysisExecutor:
 
         self._pool = pool
         self._max_outstanding = max_outstanding
-        self._pending: set[Future[AnalysisResult] | Future[OperatorResult]] = (
-            set()
-        )
+        self._pending: set[Future[AnalysisResult]] = set()
         self._barrier_definitions = tuple(
             definition.model_copy(deep=True)
             for definition in barrier_definitions
@@ -108,14 +103,22 @@ class AnalysisExecutor:
         text: str,
         parlance_words: list[ParlanceWord] | None = None,
         check_barriers: bool = True,
+        check_operators: bool = False,
     ) -> AnalysisResult:
         """Submit analysis without blocking the API event loop."""
+        if check_operators:
+            self._require_operators()
         if len(self._pending) >= self._max_outstanding:
             raise AnalysisBusyError("Analysis capacity is exhausted")
 
         loop = asyncio.get_running_loop()
         future = loop.run_in_executor(
-            self._pool, analyze_text, text, parlance_words, check_barriers
+            self._pool,
+            analyze_text,
+            text,
+            parlance_words,
+            check_barriers,
+            check_operators,
         )
 
         self._pending.add(future)
@@ -132,26 +135,6 @@ class AnalysisExecutor:
             for definition in self._barrier_definitions
         ]
 
-    async def get_operators(
-        self, operator_request: OperatorRequest
-    ) -> OperatorResult:
-        """Return operators found in a string"""
-        self._require_operators()
-        if len(self._pending) >= self._max_outstanding:
-            raise AnalysisBusyError("Analysis capacity is exhausted")
-
-        loop = asyncio.get_running_loop()
-        future = loop.run_in_executor(
-            self._pool, get_operators, operator_request
-        )
-
-        self._pending.add(future)
-        future.add_done_callback(self._on_done)
-
-        # Request cancellation must not release capacity while the
-        # subprocess is still executing the analysis.
-        return await asyncio.shield(future)
-
     def get_operator_descriptions(self) -> list[OperatorDescription]:
         self._require_operators()
         return [
@@ -167,10 +150,7 @@ class AnalysisExecutor:
         if not self._operator_descriptions:
             raise OperatorsUnavailableError("No operators are loaded")
 
-    def _on_done(
-        self,
-        future: Future[AnalysisResult] | Future[OperatorResult],
-    ) -> None:
+    def _on_done(self, future: Future[AnalysisResult]) -> None:
         self._pending.discard(future)
 
         # Retrieve exceptions even if the requesting task was cancelled.

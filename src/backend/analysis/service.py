@@ -19,10 +19,8 @@ from backend.analysis.schemas import (
     BarrierOccurrence,
     BarrierType,
     OperatorDescription,
-    OperatorRequest,
-    OperatorResult,
+    OperatorOccurrence,
     Token,
-    TokenHighlight,
 )
 from backend.analysis.schemas import Sentence as SentenceResult
 from backend.parlance.schemas import ParlanceWord
@@ -63,15 +61,23 @@ class AnalysisService:
             analyzer.supported_barriers
         )
 
-        self._operators_lemmatized = [
-            token.lemma_.casefold()
-            for doc in self._parser._nlp.pipe(op.operator for op in operators)
-            for token in doc
-        ]
+        self._operators_by_id = {op.id: op for op in operators}
 
-        self._operators_stemmed = [
-            self.stemmer.stem(op) for op in self._operators_lemmatized
-        ]
+        # Every word of an operator identifies it, by its lemma or - for verbs
+        # in the text - by its stem.
+        self._operator_by_lemma: dict[str, str] = {}
+        self._operator_by_stem: dict[str, str] = {}
+        for operator, doc in zip(
+            operators,
+            self._parser._nlp.pipe(op.operator for op in operators),
+            strict=True,
+        ):
+            for token in doc:
+                lemma = token.lemma_.casefold()
+                self._operator_by_lemma.setdefault(lemma, operator.id)
+                self._operator_by_stem.setdefault(
+                    self.stemmer.stem(lemma), operator.id
+                )
 
     def _build_barrier_types(
         self,
@@ -123,11 +129,16 @@ class AnalysisService:
         *,
         check_barriers: bool = True,
         parlance_words: list[ParlanceWord] | None = None,
+        check_operators: bool = False,
     ) -> AnalysisResult:
         """
-        Analyze a given text for either barriers, parlance words, or both.
+        Analyze a given text for barriers, parlance words and/or operators.
         """
-        if not check_barriers and parlance_words is None:
+        if (
+            not check_barriers
+            and parlance_words is None
+            and not check_operators
+        ):
             raise ValueError("At least one analysis operation is required")
 
         analyzed = Text(
@@ -138,6 +149,7 @@ class AnalysisService:
 
         sentences: list[SentenceResult] = []
         barrier_types: dict[str, BarrierType] = {}
+        operator_definitions: dict[str, OperatorDescription] = {}
 
         for sentence in analyzed.sentences:
             tokens = [
@@ -175,11 +187,20 @@ class AnalysisService:
                     tokens,
                 )
 
+            operators: list[OperatorOccurrence] | None = None
+            if check_operators:
+                operators = self._find_operators(sentence, tokens)
+                for occurrence in operators:
+                    operator_definitions[occurrence.operator] = (
+                        self._operators_by_id[occurrence.operator]
+                    )
+
             sentences.append(
                 SentenceResult(
                     tokens=tokens,
                     barriers=barriers,
                     parlance=parlance,
+                    operators=operators,
                 )
             )
 
@@ -194,34 +215,32 @@ class AnalysisService:
         return AnalysisResult(
             sentences=sentences,
             barrier_types=barrier_types,
+            operator_definitions=operator_definitions,
         )
 
-    def get_operators(self, request: OperatorRequest) -> OperatorResult:
-        operators_ = []
-        lemmas = []
-        occurrences = []
-        for token in self._parser(request.input):
+    def _find_operators(
+        self,
+        sentence: Iterable[TokenProtocol],
+        tokens: Sequence[Token],
+    ) -> list[OperatorOccurrence]:
+        """The operators in a sentence, in reading order."""
+        occurrences: list[OperatorOccurrence] = []
+        for token in sentence:
             if token.is_punct or token.text.isspace():
                 continue
             lemma = token.lemma_.casefold()
-            if lemma in self._operators_lemmatized or (
-                self.stemmer.stem(lemma) in self._operators_stemmed
-                and token.pos_ == "VERB"
-            ):
-                operators_.append(token.text)
-                lemmas.append(lemma)
+            operator = self._operator_by_lemma.get(lemma)
+            if operator is None and token.pos_ == "VERB":
+                operator = self._operator_by_stem.get(self.stemmer.stem(lemma))
+            if operator is not None:
                 occurrences.append(
-                    TokenHighlight(
-                        token=token.text,
-                        start=token._token.idx,
-                        end=token._token.idx + len(token.text),
+                    OperatorOccurrence(
+                        operator=operator,
+                        lemma=lemma,
+                        tokens=_token_indices([token], tokens),
                     )
                 )
-        return OperatorResult(
-            operators=operators_,
-            operators_lemmatized=lemmas,
-            occurrences=occurrences,
-        )
+        return occurrences
 
 
 def _trailing_whitespace(token: TokenProtocol) -> str:
