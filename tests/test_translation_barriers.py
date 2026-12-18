@@ -48,13 +48,9 @@ def barriers_section(*barriers: TranslationBarrier) -> str:
 def test_occurrences_are_grouped_by_type_in_order_of_appearance():
     # Arrange
     barriers = [
-        TranslationBarrier(
-            type="Passivstruktur", fragments=["werde", "gerufen"]
-        ),
-        TranslationBarrier(type="Zahlwort", fragments=["drei"]),
-        TranslationBarrier(
-            type="Passivstruktur", fragments=["wurde", "gesehen"]
-        ),
+        TranslationBarrier(type=PASSIVE.id, fragments=["werde", "gerufen"]),
+        TranslationBarrier(type=NUMERAL.id, fragments=["drei"]),
+        TranslationBarrier(type=PASSIVE.id, fragments=["wurde", "gesehen"]),
     ]
 
     # Act
@@ -77,7 +73,7 @@ def test_occurrences_are_grouped_by_type_in_order_of_appearance():
 def test_sentence_scoped_barriers_are_not_listed():
     # Arrange
     barrier = TranslationBarrier(
-        type="Langer Satz", fragments=["Ein", "langer Satz"]
+        type=LONG_SENTENCE.id, fragments=["Ein", "langer Satz"]
     )
 
     # Act
@@ -91,7 +87,7 @@ def test_unknown_barrier_types_are_skipped():
     # Arrange
     barriers = [
         TranslationBarrier(type="Gibt es nicht", fragments=["x"]),
-        TranslationBarrier(type="Zahlwort", fragments=["drei"]),
+        TranslationBarrier(type=NUMERAL.id, fragments=["drei"]),
     ]
 
     # Act

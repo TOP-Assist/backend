@@ -27,16 +27,12 @@ def service() -> AnalysisService:
         pytest.skip(f"Production model unavailable: {exc}")
 
 
-TEXT = (
-    "  Ich werde zum Essen nach unten gerufen.\n\n"
-    "Die Schülerinnen und Schüler sollen in einem ausführlichen Text "
-    "erläutern, welche Auswirkungen die Maßnahmen auf die Umwelt haben 😀."
-)
-
-
 def test_real_pipeline_produces_lossless_tokens(service):
+    # Arrange
+    text = "  Führende Leerzeichen.\n\nEin neuer Absatz mit Emoji 😀 am Ende."
+
     # Act
-    result = service.analyze(TEXT)
+    result = service.analyze(text)
 
     # Assert
     rebuilt = "".join(
@@ -44,12 +40,15 @@ def test_real_pipeline_produces_lossless_tokens(service):
         for sentence in result.sentences
         for token in sentence.tokens
     )
-    assert rebuilt == TEXT
+    assert rebuilt == text
 
 
 def test_real_pipeline_connects_passive_voice_tokens(service):
+    # Arrange
+    text = "Ich werde zum Essen nach unten gerufen."
+
     # Act
-    result = service.analyze(TEXT)
+    result = service.analyze(text)
 
     # Assert
     passive = [
@@ -67,8 +66,14 @@ def test_real_pipeline_connects_passive_voice_tokens(service):
 
 
 def test_real_pipeline_marks_long_sentence_as_sentence_scoped(service):
+    # Arrange
+    text = (
+        "Die Schülerinnen und Schüler sollen in einem ausführlichen Text "
+        "erläutern, welche Auswirkungen die Maßnahmen auf die Umwelt haben."
+    )
+
     # Act
-    result = service.analyze(TEXT)
+    result = service.analyze(text)
 
     # Assert
     assert result.barrier_types["Langer Satz"].scope == "sentence"
